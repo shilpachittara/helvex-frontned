@@ -3,6 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { activateTradingAccount } from "../../../lib/activate-account";
 import {
   acceptPendingDeposits,
   createApiKey,
@@ -13,9 +14,9 @@ import {
   listPendingDeposits,
   listTransfers,
   listWithdrawals,
-  onboardAccount,
   abandonDeposit,
   prepareDeposit,
+  prepareWithdrawal,
   requestWithdrawal,
   revokeApiKey,
   sendTransfer,
@@ -36,6 +37,7 @@ import { useLoopHoldings } from "../../../lib/use-loop-holdings";
 import { isDemoMode } from "../../../lib/demo-mode";
 import { formatAmount, formatBalanceAmount } from "../../../lib/format-amount";
 import { formatUtcDate, formatUtcDateTime } from "../../../lib/format-time";
+import { signOneCommand } from "../../../lib/sign-pending";
 import { useWallet } from "../../../lib/wallet/WalletProvider";
 
 const INSTRUMENTS: Instrument[] = ["CC", "CBTC", "USDCX"];
@@ -193,11 +195,19 @@ export default function AccountPage() {
     setActivating(true);
     setNotice(null);
     try {
-      const { account } = await onboardAccount(email, profile?.loopPartyId ?? undefined);
+      const { account, secretOnce } = await activateTradingAccount(
+        email,
+        profile?.loopPartyId ?? undefined,
+      );
       setAppParty(account.appPartyId);
       await loadProfile();
       await loadAccountData(account.appPartyId);
-      setNotice({ type: "success", text: "Trading account activated." });
+      setNotice({
+        type: "success",
+        text: secretOnce
+          ? `Trading account activated. Save this key once — it is the only copy that can spend: ${secretOnce}`
+          : "Trading account activated.",
+      });
     } catch (err) {
       setNotice({ type: "error", text: err instanceof Error ? err.message : "Activation failed" });
     } finally {
@@ -237,7 +247,9 @@ export default function AccountPage() {
               <div>
                 <h2 className="panel-title">Activate trading account</h2>
                 <p className="panel-subtitle">
-                  Provision an app party on our validator to deposit and trade.
+                  Your browser holds the only key that can spend this balance. Deposit from Loop,
+                  trade here, and withdraw back to the Loop party you proved. You can also trade
+                  directly from Loop without depositing.
                 </p>
               </div>
             </div>
@@ -353,7 +365,15 @@ export default function AccountPage() {
 
           <DepositsHistory deposits={deposits} />
 
-          <WithdrawalsHistory withdrawals={withdrawals} />
+          <WithdrawalsHistory
+            withdrawals={withdrawals}
+            appParty={appParty}
+            external={profile?.custody === "external"}
+            onSigned={async () => {
+              if (appParty) await loadAccountData(appParty);
+            }}
+            onDone={setNotice}
+          />
 
           <TransfersHistory transfers={transfers} />
 
@@ -892,14 +912,17 @@ function WithdrawPanel({
     if (!destination || !isValidAmount(amount) || exceedsAvailable(amount, available)) return;
     setBusy(true);
     try {
-      await requestWithdrawal(appParty, {
+      const result = await requestWithdrawal(appParty, {
         instrument,
         amount: normalizeAmount(amount),
         idempotencyKey: newIdempotencyKey(),
       });
+      if (result.command) await signOneCommand(appParty, result.command);
       onDone({
         type: "success",
-        text: `Withdrawal of ${normalizeAmount(amount)} ${label} requested. Funds return to your Loop wallet.`,
+        text: result.command
+          ? `Withdrawal of ${normalizeAmount(amount)} ${label} signed. Funds return to your Loop wallet.`
+          : `Withdrawal of ${normalizeAmount(amount)} ${label} requested. Funds return to your Loop wallet.`,
       });
       setAmount("");
       setConfirming(false);
@@ -1060,14 +1083,20 @@ function SendPanel({
     }
     setBusy(true);
     try {
-      await sendTransfer(appParty, {
+      const result = await sendTransfer(appParty, {
         recipientEmail: recipientEmail.trim().toLowerCase(),
         instrument,
         amount: normalizeAmount(amount),
         idempotencyKey: newIdempotencyKey(),
         confirmPassword,
       });
-      onDone({ type: "success", text: `Sent ${amount} ${instrument} to ${recipientEmail}.` });
+      if (result.command) await signOneCommand(appParty, result.command);
+      onDone({
+        type: "success",
+        text: result.command
+          ? `Signed the transfer of ${amount} ${instrument} to ${recipientEmail}.`
+          : `Sent ${amount} ${instrument} to ${recipientEmail}.`,
+      });
       setAmount("");
       setRecipientEmail("");
       setConfirmPassword("");
@@ -1271,9 +1300,39 @@ function TransfersHistory({ transfers }: { transfers: TransferView[] }) {
   );
 }
 
-function WithdrawalsHistory({ withdrawals }: { withdrawals: WithdrawalView[] }) {
+function WithdrawalsHistory({
+  withdrawals,
+  appParty,
+  external,
+  onSigned,
+  onDone,
+}: {
+  withdrawals: WithdrawalView[];
+  appParty: string | null;
+  external: boolean;
+  onSigned: () => Promise<void>;
+  onDone: (n: Notice) => void;
+}) {
+  const [signingId, setSigningId] = useState<string | null>(null);
   const visible = withdrawals.filter((w) => w.status !== "FAILED").slice(0, 10);
   if (visible.length === 0) return null;
+
+  async function signApproved(id: string) {
+    if (!appParty) return;
+    setSigningId(id);
+    try {
+      const prepared = await prepareWithdrawal(appParty, id);
+      if (!prepared.command) throw new Error("This withdrawal is not ready to sign.");
+      await signOneCommand(appParty, prepared.command);
+      onDone({ type: "success", text: "Withdrawal signed. Funds return to your Loop wallet." });
+      await onSigned();
+    } catch (err) {
+      onDone({ type: "error", text: err instanceof Error ? err.message : "Could not sign the withdrawal" });
+    } finally {
+      setSigningId(null);
+    }
+  }
+
   return (
     <section className="panel panel-glass account-section">
       <div className="panel-header">
@@ -1297,6 +1356,16 @@ function WithdrawalsHistory({ withdrawals }: { withdrawals: WithdrawalView[] }) 
                 {w.destLoopParty ? `${w.destLoopParty.slice(0, 16)}…` : "—"}
               </span>
               <span>{formatUtcDateTime(w.createdAt)}</span>
+              {external && w.status === "APPROVED" && appParty && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={signingId === w.id}
+                  onClick={() => void signApproved(w.id)}
+                >
+                  {signingId === w.id ? "Signing…" : "Sign"}
+                </button>
+              )}
             </div>
           </article>
         ))}

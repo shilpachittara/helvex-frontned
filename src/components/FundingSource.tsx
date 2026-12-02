@@ -9,7 +9,9 @@ const STORAGE_KEY = "helvex.payFrom";
 export function readFundingSource(): FundingSource {
   if (typeof window === "undefined") return "helvex";
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === "loop" ? "loop" : "helvex";
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    if (stored === "loop" || stored === "direct") return stored;
+    return "helvex";
   } catch {
     return "helvex";
   }
@@ -66,6 +68,8 @@ export function FundingSourcePicker({
 }) {
   if (!isLoopWalletEnabled()) return null;
 
+  const shown = purpose === "fill" && value === "direct" ? "helvex" : value;
+
   const helvexCopy =
     purpose === "fill"
       ? "On your trading ID. Instant. No wallet popup."
@@ -84,8 +88,8 @@ export function FundingSourcePicker({
         <button
           type="button"
           role="radio"
-          aria-checked={value === "helvex"}
-          className={`funding-source-option${value === "helvex" ? " active" : ""}`}
+          aria-checked={shown === "helvex"}
+          className={`funding-source-option${shown === "helvex" ? " active" : ""}`}
           onClick={() => onChange("helvex")}
         >
           <span className="funding-source-title">Helvex balance</span>
@@ -94,16 +98,30 @@ export function FundingSourcePicker({
         <button
           type="button"
           role="radio"
-          aria-checked={value === "loop"}
-          className={`funding-source-option${value === "loop" ? " active" : ""}`}
+          aria-checked={shown === "loop"}
+          className={`funding-source-option${shown === "loop" ? " active" : ""}`}
           onClick={() => onChange("loop")}
         >
           <span className="funding-source-title">Loop wallet</span>
           <span className="funding-source-desc">{loopCopy}</span>
         </button>
+        {purpose === "create" && (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={shown === "direct"}
+            className={`funding-source-option${shown === "direct" ? " active" : ""}`}
+            onClick={() => onChange("direct")}
+          >
+            <span className="funding-source-title">Trade from Loop</span>
+            <span className="funding-source-desc">
+              Loop signs and submits the lock. Helvex only settles. Funds stay in Loop.
+            </span>
+          </button>
+        )}
       </div>
 
-      {value === "loop" && !loopConnected && (
+      {(shown === "loop" || shown === "direct") && !loopConnected && (
         <div className="funding-source-loop">
           <p className="field-hint">Connect Loop with the same email as this login.</p>
           <button
@@ -117,11 +135,20 @@ export function FundingSourcePicker({
         </div>
       )}
 
-      {value === "loop" && loopConnected && (
+      {(shown === "loop" || shown === "direct") && loopConnected && (
         <div className="funding-source-loop">
           <ol className="funding-source-steps">
-            <li>Approve the transfer in Loop</li>
-            <li>{purpose === "fill" ? "Helvex accepts the fill" : "Helvex locks the RFQ"}</li>
+            {shown === "direct" ? (
+              <>
+                <li>Sign the lock in Loop</li>
+                <li>Loop submits it. Helvex settles when a solver fills.</li>
+              </>
+            ) : (
+              <>
+                <li>Approve the transfer in Loop</li>
+                <li>{purpose === "fill" ? "Helvex accepts the fill" : "Helvex locks the RFQ"}</li>
+              </>
+            )}
           </ol>
           {loopParty ? (
             <p className="field-hint" title={loopParty}>

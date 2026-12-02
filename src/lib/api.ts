@@ -79,6 +79,8 @@ export async function linkLoopWallet(input: {
   email: string;
   cantonPartyId: string;
   loopEmail: string;
+  loopSignature?: string;
+  password?: string;
 }): Promise<{ email: string; cantonPartyId: string | null; name: string | null }> {
   return api("/v1/auth/link-loop-wallet", {
     method: "POST",
@@ -94,6 +96,7 @@ export interface WalletProfile {
   linked: boolean;
   sponsoredCc?: string;
   accountStatus?: "ACTIVE" | "FROZEN" | "CLOSED" | null;
+  custody?: "hosted" | "external" | null;
 }
 
 export async function fetchWalletProfile(email: string): Promise<WalletProfile> {
@@ -118,6 +121,7 @@ export interface TradingAccountView {
   appPartyId: string;
   loopPartyId: string | null;
   status: "ACTIVE" | "FROZEN" | "CLOSED";
+  custody?: "hosted" | "external";
   sponsoredCc?: string;
   createdAt: string;
   updatedAt: string;
@@ -183,6 +187,77 @@ export interface ApiKeyView {
   active: boolean;
   createdAt: string;
   lastUsedAt: string | null;
+}
+
+export async function startExternalAccount(
+  email: string,
+  publicKeySpki: string,
+): Promise<{ onboardingId: string; partyId: string; multiHash: string }> {
+  return api("/v1/accounts/external/start", {
+    method: "POST",
+    headers: { "x-account-email": email },
+    body: JSON.stringify({ publicKeySpki }),
+  });
+}
+
+export async function completeExternalAccount(
+  email: string,
+  input: {
+    onboardingId: string;
+    signature: string;
+    password?: string;
+  },
+): Promise<{ account: TradingAccountView }> {
+  return api("/v1/accounts/external/complete", {
+    method: "POST",
+    headers: { "x-account-email": email },
+    body: JSON.stringify(input),
+  });
+}
+
+export interface PendingCommandView {
+  id: string;
+  intentId: string;
+  party: string;
+  kind: string;
+  expiresAt: string;
+  preparedTransactionHash?: string;
+  hashingSchemeVersion?: string;
+  loopCommands?: {
+    commands: unknown[];
+    disclosedContracts: unknown[];
+    actAs: string[];
+  };
+}
+
+export async function fetchPendingCommands(
+  appParty: string,
+): Promise<{ commands: PendingCommandView[] }> {
+  return api("/v1/commands/pending", { headers: partyHeaders(appParty) });
+}
+
+export async function executePartyCommand(
+  appParty: string,
+  id: string,
+  signature: string,
+): Promise<void> {
+  await api(`/v1/commands/${encodeURIComponent(id)}/execute`, {
+    method: "POST",
+    headers: partyHeaders(appParty),
+    body: JSON.stringify({ signature }),
+  });
+}
+
+export async function reportLoopSubmission(
+  appParty: string,
+  id: string,
+  body: { updateId: string; contractId: string },
+): Promise<void> {
+  await api(`/v1/commands/${encodeURIComponent(id)}/loop-submitted`, {
+    method: "POST",
+    headers: partyHeaders(appParty),
+    body: JSON.stringify(body),
+  });
 }
 
 export async function onboardAccount(
@@ -266,11 +341,21 @@ export async function acceptPendingDeposits(
 export async function requestWithdrawal(
   appParty: string,
   body: { instrument: Instrument; amount: string; idempotencyKey: string },
-): Promise<{ withdrawal: WithdrawalView }> {
+): Promise<{ withdrawal: WithdrawalView; command?: PendingCommandView }> {
   return api("/v1/withdrawals", {
     method: "POST",
     headers: partyHeaders(appParty),
     body: JSON.stringify(body),
+  });
+}
+
+export async function prepareWithdrawal(
+  appParty: string,
+  id: string,
+): Promise<{ command?: PendingCommandView }> {
+  return api(`/v1/withdrawals/${encodeURIComponent(id)}/prepare`, {
+    method: "POST",
+    headers: partyHeaders(appParty),
   });
 }
 
@@ -287,7 +372,7 @@ export async function sendTransfer(
     idempotencyKey: string;
     confirmPassword: string;
   },
-): Promise<{ transfer: TransferView }> {
+): Promise<{ transfer: TransferView; command?: PendingCommandView }> {
   return api("/v1/transfers", {
     method: "POST",
     headers: partyHeaders(appParty),

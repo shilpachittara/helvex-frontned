@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import type { CanonicalIntentPayload } from "@intent-swap/domain";
+import { loopLinkChallenge } from "@intent-swap/domain";
 import { linkLoopWallet, fetchWalletProfile } from "../api";
 import {
   autoConnectLoopWallet,
@@ -19,12 +20,35 @@ import {
   emailFromProvider,
   initLoopWallet,
   partyFromProvider,
+  signWithLoop,
   transferWithLoop,
 } from "./loop-client";
 import { parseLoopHoldings } from "../loop-holdings";
 import { isDemoMode } from "../demo-mode";
 import { isLoopWalletEnabled, loopNetworkFromEnv, usesSessionIntentSignature } from "./config";
+import { canonicalizeIntentPayload } from "../signing";
 import { signIntentPayload } from "./sign-intent";
+
+function findLedgerIds(value: unknown): { updateId?: string; contractId?: string } {
+  const found: { updateId?: string; contractId?: string } = {};
+  const walk = (node: unknown, depth: number) => {
+    if (depth > 6 || !node || typeof node !== "object") return;
+    if (found.updateId && found.contractId) return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, depth + 1);
+      return;
+    }
+    const record = node as Record<string, unknown>;
+    if (!found.updateId && typeof record.updateId === "string") found.updateId = record.updateId;
+    if (!found.contractId && typeof record.contractId === "string") found.contractId = record.contractId;
+    if (!found.contractId && typeof record.swapRequestCid === "string") {
+      found.contractId = record.swapRequestCid;
+    }
+    for (const child of Object.values(record)) walk(child, depth + 1);
+  };
+  walk(value, 0);
+  return found;
+}
 import type {
   ConnectedWallet,
   LoopInstrumentSpec,
@@ -80,11 +104,23 @@ export function WalletProvider({
         }
       }
       try {
-        await linkLoopWallet({
+        const loopSignature = isDemoMode()
+          ? undefined
+          : await signWithLoop(provider, loopLinkChallenge(loginEmail, partyId));
+        const linkBody = {
           email: accountEmail,
           cantonPartyId: partyId,
           loopEmail: loopEmail || loginEmail,
-        });
+          loopSignature,
+        };
+        try {
+          await linkLoopWallet(linkBody);
+        } catch (err) {
+          if (!(err instanceof Error) || !/password/i.test(err.message)) throw err;
+          const password = window.prompt("Enter your Helvex password to link this Loop wallet.") ?? "";
+          if (!password) throw new Error("Enter your password to link this wallet.");
+          await linkLoopWallet({ ...linkBody, password });
+        }
         setLinkState("linked");
         setLinkMessage(
           isDemoMode()
@@ -218,6 +254,33 @@ export function WalletProvider({
     [kind, wallet],
   );
 
+  const signLoopIntent = useCallback(
+    async (payload: CanonicalIntentPayload) => {
+      const provider = providerRef.current;
+      if (!provider) throw new Error("Connect your Loop wallet before signing.");
+      return signWithLoop(provider, canonicalizeIntentPayload(payload));
+    },
+    [],
+  );
+
+  const submitLoopTransaction = useCallback(
+    async (input: { commands: unknown[]; disclosedContracts?: unknown[]; actAs?: string[] }) => {
+      const provider = providerRef.current;
+      if (!provider?.submitAndWaitForTransaction) {
+        throw new Error("This Loop wallet cannot submit a transaction.");
+      }
+      const raw = await provider.submitAndWaitForTransaction(input);
+      const found = findLedgerIds(raw);
+      const updateId = found.updateId;
+      const contractId = found.contractId;
+      if (!updateId || !contractId) {
+        throw new Error("Loop submitted the transaction but did not return a contract id.");
+      }
+      return { updateId, contractId };
+    },
+    [],
+  );
+
   const transfer = useCallback(
     async (input: WalletTransferInput) => {
       if (kind !== "loop" || !providerRef.current) {
@@ -263,6 +326,8 @@ export function WalletProvider({
       connect,
       disconnect,
       signIntent,
+      signLoopIntent,
+      submitLoopTransaction,
       transfer,
       readLoopHoldings,
     }),
@@ -276,6 +341,8 @@ export function WalletProvider({
       connect,
       disconnect,
       signIntent,
+      signLoopIntent,
+      submitLoopTransaction,
       transfer,
       readLoopHoldings,
     ],

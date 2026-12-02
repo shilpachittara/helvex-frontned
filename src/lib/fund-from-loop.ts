@@ -20,7 +20,7 @@ function availableForSymbol(balances: BalanceView[], symbol: string): string | n
   return match ? match.available : null;
 }
 
-export type FundingSource = "helvex" | "loop";
+export type FundingSource = "helvex" | "loop" | "direct";
 
 export type FundFromLoopProgress = "preparing" | "awaiting_loop" | "crediting";
 

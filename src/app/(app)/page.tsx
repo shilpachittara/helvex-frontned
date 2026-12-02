@@ -2,13 +2,15 @@
 
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { canonicalizeIntentPayload } from "@intent-swap/domain";
 import {
   api,
   cancelIntent,
+  fetchPendingCommands,
   fetchQuote,
   fetchWalletProfile,
-  onboardAccount,
   partyHeaders,
+  type PendingCommandView,
   type QuoteView,
 } from "../../lib/api";
 import { formatAmount } from "../../lib/format-amount";
@@ -16,6 +18,9 @@ import { exceedsAvailable, isValidAmount, normalizeAmount, raisedSellAmount, sel
 import { unlockedForSymbol } from "../../lib/loop-holdings";
 import { useLoopHoldings } from "../../lib/use-loop-holdings";
 import { isDemoMode } from "../../lib/demo-mode";
+import { activateTradingAccount } from "../../lib/activate-account";
+import { commandLabel, signOneCommand } from "../../lib/sign-pending";
+import { signUtf8 } from "../../lib/wallet/party-key";
 import { useWallet } from "../../lib/wallet/WalletProvider";
 import type { PairId } from "../../lib/signing";
 import { PartyAccessBanner } from "../../components/AccessGate";
@@ -115,7 +120,17 @@ function TokenChip({ symbol }: { symbol: string }) {
 
 export default function HomePage() {
   const { data: session } = useSession();
-  const { kind: walletKind, wallet, status: walletStatus, connect, transfer, signIntent, readLoopHoldings } =
+  const {
+    kind: walletKind,
+    wallet,
+    status: walletStatus,
+    connect,
+    transfer,
+    signIntent,
+    signLoopIntent,
+    submitLoopTransaction,
+    readLoopHoldings,
+  } =
     useWallet();
   const [payFrom, setPayFrom] = useFundingSource();
   const payingFromLoop = isLoopWalletEnabled() && payFrom === "loop";
@@ -149,6 +164,9 @@ export default function HomePage() {
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(
     null,
   );
+  const [custody, setCustody] = useState<"hosted" | "external" | null>(null);
+  const [pendingCommands, setPendingCommands] = useState<PendingCommandView[]>([]);
+  const [signingId, setSigningId] = useState<string | null>(null);
   const {
     balances,
     loading: balancesLoading,
@@ -170,6 +188,7 @@ export default function HomePage() {
         );
         if (profile.appPartyId) {
           setAppParty(profile.appPartyId);
+          setCustody(profile.custody === "external" ? "external" : "hosted");
           setAccountNotice(null);
         } else {
           // Never show Loop/canton party here — trading party is only the
@@ -248,6 +267,46 @@ export default function HomePage() {
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!appParty) return;
+    let stopped = false;
+    const run = () => {
+      if (stopped) return;
+      void fetchPendingCommands(appParty)
+        .then((result) => {
+          if (!stopped) setPendingCommands(result.commands);
+        })
+        .catch(() => undefined);
+    };
+    run();
+    const timer = window.setInterval(run, 8_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [appParty]);
+
+  const signCommand = useCallback(
+    async (command: PendingCommandView) => {
+      if (!appParty) return;
+      setSigningId(command.id);
+      try {
+        await signOneCommand(appParty, command, submitLoopTransaction);
+        setPendingCommands((rows) => rows.filter((row) => row.id !== command.id));
+        setMessage({ type: "success", text: "Signature submitted." });
+        await refreshIntents();
+      } catch (err) {
+        setMessage({
+          type: "error",
+          text: err instanceof Error ? err.message : "Could not sign that step",
+        });
+      } finally {
+        setSigningId(null);
+      }
+    },
+    [appParty, refreshIntents, submitLoopTransaction],
+  );
 
   const cancelIntentHandler = useCallback(
     async (intentId: string) => {
@@ -417,10 +476,14 @@ export default function HomePage() {
       setFundProgress("locking");
       const intentId = crypto.randomUUID();
       const deadline = new Date(Date.now() + effectiveTtl * 1000).toISOString();
+      const tradingDirect = payFrom === "direct";
+      if (tradingDirect && !wallet?.partyId) {
+        throw new Error("Connect Loop before trading directly from it.");
+      }
       const payload = {
         domain: "intent-swap/v1" as const,
         intentId,
-        maker: appParty,
+        maker: tradingDirect ? wallet!.partyId : appParty,
         pair,
         // Normalise BEFORE signing: the amount is part of the canonical signed
         // payload, so the server cannot trim it without invalidating the signature.
@@ -429,13 +492,20 @@ export default function HomePage() {
         deadline,
         nonce: Date.now(),
       };
-      const signature = await signIntent(payload);
+      const signature = tradingDirect
+        ? await signLoopIntent(payload)
+        : custody === "external"
+          ? `key:${await signUtf8(canonicalizeIntentPayload(payload))}`
+          : await signIntent(payload);
 
-      await api("/v1/intents", {
+      const created = await api<{ command?: PendingCommandView }>("/v1/intents", {
         method: "POST",
         headers: partyHeaders(appParty),
         body: JSON.stringify({ ...payload, signature }),
       });
+      if (created.command) {
+        await signOneCommand(appParty, created.command, submitLoopTransaction);
+      }
       setMessage({ type: "success", text: "Intent submitted — solvers are now quoting." });
       await Promise.all([refreshIntents(), refreshBalances()]);
     } catch (err) {
@@ -459,17 +529,20 @@ export default function HomePage() {
     setMessage(null);
     try {
       const profile = await fetchWalletProfile(email).catch(() => null);
-      const { account } = await onboardAccount(
+      const { account, secretOnce } = await activateTradingAccount(
         email,
         profile?.loopPartyId ?? profile?.cantonPartyId ?? undefined,
       );
       setAppParty(account.appPartyId);
+      setCustody(account.custody === "external" ? "external" : "hosted");
       setAccountNotice(null);
       setMessage({
         type: "success",
-        text: isDemoMode()
-          ? "Trading account activated"
-          : `Trading account activated · ${account.appPartyId}`,
+        text: secretOnce
+          ? `Trading account activated. Save this key once — it is the only copy that can spend: ${secretOnce}`
+          : isDemoMode()
+            ? "Trading account activated"
+            : `Trading account activated · ${account.appPartyId}`,
       });
     } catch (err) {
       setMessage({
@@ -554,6 +627,39 @@ export default function HomePage() {
         error={balancesError}
         onRefresh={() => void refreshBalances()}
       />
+
+      {pendingCommands.length > 0 && (
+        <section className="panel panel-glass">
+          <div className="panel-header">
+            <div>
+              <h2 className="panel-title">Signature needed</h2>
+              <p className="panel-subtitle">Nothing is signed until you press the button</p>
+            </div>
+          </div>
+          <div>
+            {pendingCommands.map((command) => (
+              <div
+                key={command.id}
+                className="field"
+                style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}
+              >
+                <span>
+                  {commandLabel(command.kind)}
+                  <span className="field-hint"> {command.intentId.slice(0, 8)}</span>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={signingId === command.id}
+                  onClick={() => void signCommand(command)}
+                >
+                  {signingId === command.id ? "Signing…" : "Sign"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="rfq-ticket-grid">
         <section className="panel panel-glass panel-swap">

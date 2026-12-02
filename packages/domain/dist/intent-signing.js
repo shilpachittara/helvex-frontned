@@ -20,6 +20,14 @@ export function hashIntentPayload(payload) {
         .update(canonicalizeIntentPayload(payload))
         .digest("hex");
 }
+/**
+ * Bytes the Loop wallet signs to prove it controls `cantonPartyId` before that
+ * party can be stored as the withdrawal destination. Email is lower-cased so
+ * the browser and the API hash the same string.
+ */
+export function loopLinkChallenge(email, cantonPartyId) {
+    return ["helvex:link-loop:v1", email.trim().toLowerCase(), cantonPartyId.trim()].join("\n");
+}
 export function toCanonicalPayload(input) {
     return canonicalIntentPayloadSchema.parse({
         domain: "intent-swap/v1",

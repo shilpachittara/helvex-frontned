@@ -29,6 +29,14 @@ export interface WalletContextValue {
   connect: () => Promise<void>;
   disconnect: () => void;
   signIntent: (payload: CanonicalIntentPayload) => Promise<string>;
+  /** Loop signature over the intent, including when session mode is the Helvex default. */
+  signLoopIntent: (payload: CanonicalIntentPayload) => Promise<string>;
+  /** Loop submits a lock or allocation. Helvex does not act as this party. */
+  submitLoopTransaction: (input: {
+    commands: unknown[];
+    disclosedContracts?: unknown[];
+    actAs?: string[];
+  }) => Promise<{ updateId: string; contractId: string }>;
   /** Transfer from the connected Loop wallet (deposit into the app party). */
   transfer: (input: WalletTransferInput) => Promise<void>;
   /** Unlocked holdings on the connected Loop party. */
@@ -60,6 +68,11 @@ export interface LoopProvider {
     instrument?: LoopInstrumentSpec,
     options?: unknown,
   ): Promise<unknown>;
+  submitAndWaitForTransaction?(payload: {
+    commands: unknown[];
+    disclosedContracts?: unknown[];
+    actAs?: string[];
+  }): Promise<unknown>;
 }
 
 export interface WalletTransferInput {
