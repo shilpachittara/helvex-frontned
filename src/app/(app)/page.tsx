@@ -748,6 +748,7 @@ export default function HomePage() {
               creating={activating}
               showSetup
               missing={false}
+              finish={Boolean(tradingKey) && custody !== "external"}
             />
           ) : null}
 

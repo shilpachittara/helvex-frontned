@@ -328,10 +328,18 @@ export default function AccountPage() {
               <div>
                 <h2 className="panel-title">Trading key</h2>
                 <p className="panel-subtitle">
-                  {tradingKey ? "Ready on this device" : "Required before this balance can trade"}
+                  {tradingKey && profile?.custody !== "external"
+                    ? "Saved here. The balance still needs to move."
+                    : tradingKey
+                      ? "Ready on this device"
+                      : "Required before this balance can trade"}
                 </p>
               </div>
-              {tradingKey ? <span className="trading-key-pill">On this device</span> : null}
+              {tradingKey && profile?.custody === "external" ? (
+                <span className="trading-key-pill">On this device</span>
+              ) : tradingKey ? (
+                <span className="trading-key-pill trading-key-pill-warn">Balance not moved</span>
+              ) : null}
             </div>
             <TradingKeyBody
               tradingKey={tradingKey}
@@ -342,6 +350,7 @@ export default function AccountPage() {
               creating={activating}
               showSetup={profile?.custody !== "external"}
               missing={!tradingKey && profile?.custody === "external"}
+              finish={Boolean(tradingKey) && profile?.custody !== "external"}
             />
           </section>
 

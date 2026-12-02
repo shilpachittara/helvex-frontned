@@ -35,6 +35,7 @@ export function TradingKeyBody({
   creating,
   showSetup,
   missing,
+  finish = false,
 }: {
   tradingKey: string | null;
   passwordId: string;
@@ -44,43 +45,47 @@ export function TradingKeyBody({
   creating: boolean;
   showSetup: boolean;
   missing: boolean;
+  /** Key is already in this browser, but the balance has not moved onto it. */
+  finish?: boolean;
 }) {
   const [revealed, setRevealed] = useState(false);
 
-  if (tradingKey) {
-    return (
-      <div className="trading-key-card">
-        <p className="trading-key-lead">
-          This key signs trades from this browser. It stays hidden until you show it.
-        </p>
-        <div className="trading-key-well">
-          {revealed ? (
-            <code className="trading-key-secret">{tradingKey}</code>
-          ) : (
-            <span className="trading-key-mask" aria-label="Trading key hidden">
-              {maskKey(tradingKey)}
-            </span>
-          )}
-          <div className="trading-key-actions">
-            <button
-              type="button"
-              className="btn btn-ghost trading-key-action"
-              onClick={() => setRevealed((open) => !open)}
-              aria-pressed={revealed}
-            >
-              {revealed ? "Hide" : "Show"}
-            </button>
-            <CopyKeyButton value={tradingKey} />
-          </div>
+  const keyCard = tradingKey ? (
+    <div className="trading-key-card">
+      <p className="trading-key-lead">
+        {finish
+          ? "This key is already saved in this browser. The balance has not moved onto it yet."
+          : "This key signs trades from this browser. It stays hidden until you show it."}
+      </p>
+      <div className="trading-key-well">
+        {revealed ? (
+          <code className="trading-key-secret">{tradingKey}</code>
+        ) : (
+          <span className="trading-key-mask" aria-label="Trading key hidden">
+            {maskKey(tradingKey)}
+          </span>
+        )}
+        <div className="trading-key-actions">
+          <button
+            type="button"
+            className="btn btn-ghost trading-key-action"
+            onClick={() => setRevealed((open) => !open)}
+            aria-pressed={revealed}
+          >
+            {revealed ? "Hide" : "Show"}
+          </button>
+          <CopyKeyButton value={tradingKey} />
         </div>
-        <p className="trading-key-foot">
-          {revealed
-            ? "Anyone with this key can sign trades for this account."
-            : "Saved on this device."}
-        </p>
       </div>
-    );
-  }
+      <p className="trading-key-foot">
+        {revealed
+          ? "Anyone with this key can sign trades for this account."
+          : "Saved on this device."}
+      </p>
+    </div>
+  ) : null;
+
+  if (tradingKey && !finish) return keyCard;
 
   if (missing) {
     return (
@@ -91,35 +96,40 @@ export function TradingKeyBody({
     );
   }
 
-  if (!showSetup) return null;
+  if (!showSetup && !finish) return null;
 
   return (
-    <form
-      className="trading-key-setup"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!creating && password.trim()) onCreate();
-      }}
-    >
-      <p className="trading-key-lead">
-        Confirm your password to move the existing balance onto a key only this browser holds.
-      </p>
-      <label htmlFor={passwordId}>Password</label>
-      <input
-        id={passwordId}
-        type="password"
-        autoComplete="current-password"
-        value={password}
-        onChange={(event) => onPasswordChange(event.target.value)}
-        placeholder="Your Helvex password"
-      />
-      <button
-        type="submit"
-        className="btn btn-primary btn-glow"
-        disabled={creating || !password.trim()}
+    <>
+      {keyCard}
+      <form
+        className="trading-key-setup"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!creating && password.trim()) onCreate();
+        }}
       >
-        {creating ? "Creating…" : "Create trading key"}
-      </button>
-    </form>
+        <p className="trading-key-lead">
+          {finish
+            ? "Enter your password to move the existing balance onto this key. A second key is not needed."
+            : "Confirm your password to move the existing balance onto a key only this browser holds."}
+        </p>
+        <label htmlFor={passwordId}>Password</label>
+        <input
+          id={passwordId}
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => onPasswordChange(event.target.value)}
+          placeholder="Your Helvex password"
+        />
+        <button
+          type="submit"
+          className="btn btn-primary btn-glow"
+          disabled={creating || !password.trim()}
+        >
+          {creating ? (finish ? "Moving…" : "Creating…") : finish ? "Move balance to this key" : "Create trading key"}
+        </button>
+      </form>
+    </>
   );
 }
