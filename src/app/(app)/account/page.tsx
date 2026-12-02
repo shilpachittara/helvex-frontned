@@ -38,6 +38,7 @@ import { isDemoMode } from "../../../lib/demo-mode";
 import { formatAmount, formatBalanceAmount } from "../../../lib/format-amount";
 import { formatUtcDate, formatUtcDateTime } from "../../../lib/format-time";
 import { signOneCommand } from "../../../lib/sign-pending";
+import { readPartyKey } from "../../../lib/wallet/party-key";
 import { useWallet } from "../../../lib/wallet/WalletProvider";
 
 const INSTRUMENTS: Instrument[] = ["CC", "CBTC", "USDCX"];
@@ -110,7 +111,12 @@ export default function AccountPage() {
   const [apiKeys, setApiKeys] = useState<ApiKeyView[]>([]);
   const [loading, setLoading] = useState(true);
   const [activating, setActivating] = useState(false);
+  const [tradingKey, setTradingKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
+
+  useEffect(() => {
+    setTradingKey(readPartyKey());
+  }, []);
 
   const loadProfile = useCallback(async () => {
     if (!email) return;
@@ -200,6 +206,7 @@ export default function AccountPage() {
         profile?.loopPartyId ?? undefined,
       );
       setAppParty(account.appPartyId);
+      setTradingKey(secretOnce ?? readPartyKey());
       await loadProfile();
       await loadAccountData(account.appPartyId);
       setNotice({
@@ -269,7 +276,7 @@ export default function AccountPage() {
               onClick={activate}
               disabled={activating}
             >
-              {activating ? "Activating…" : "Activate trading account"}
+              {activating ? "Creating…" : "Create trading key"}
             </button>
           </section>
         </div>
@@ -309,6 +316,42 @@ export default function AccountPage() {
                 Account {profile.accountStatus.toLowerCase()} — trading and withdrawals are paused.
                 Contact support.
               </div>
+            )}
+          </section>
+
+          <section className="panel panel-glass account-section">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">Trading key</h2>
+                <p className="panel-subtitle">
+                  Paste this into ACCOUNT_A_TRADING_KEY or ACCOUNT_B_TRADING_KEY. The API key cannot sign a swap.
+                </p>
+              </div>
+            </div>
+            {tradingKey ? (
+              <div className="field">
+                <label htmlFor="trading-key">Trading key</label>
+                <textarea id="trading-key" className="input-mono" readOnly rows={4} value={tradingKey} />
+                <CopyButton value={tradingKey} label="Copy trading key" />
+              </div>
+            ) : profile?.custody === "external" ? (
+              <p className="field-hint">
+                This account already has a trading key. It is stored in the browser that created it, and this browser does not have a copy.
+              </p>
+            ) : (
+              <>
+                <p className="field-hint">
+                  This balance is still hosted on the validator. Create a trading key and enter the account password to move it.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-glow"
+                  onClick={activate}
+                  disabled={activating}
+                >
+                  {activating ? "Creating…" : "Create trading key"}
+                </button>
+              </>
             )}
           </section>
 

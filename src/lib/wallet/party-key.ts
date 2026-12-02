@@ -74,10 +74,15 @@ export async function signPreparedHash(hash: string): Promise<string> {
   return bytesToB64(new Uint8Array(signature));
 }
 
-export function hasPartyKey(): boolean {
+export function readPartyKey(): string | null {
   try {
-    return Boolean(window.localStorage.getItem(STORAGE_KEY));
+    const value = window.localStorage.getItem(STORAGE_KEY)?.trim();
+    return value ? value : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function hasPartyKey(): boolean {
+  return Boolean(readPartyKey());
 }

@@ -20,7 +20,7 @@ import { useLoopHoldings } from "../../lib/use-loop-holdings";
 import { isDemoMode } from "../../lib/demo-mode";
 import { activateTradingAccount } from "../../lib/activate-account";
 import { commandLabel, signOneCommand } from "../../lib/sign-pending";
-import { signUtf8 } from "../../lib/wallet/party-key";
+import { readPartyKey, signUtf8 } from "../../lib/wallet/party-key";
 import { useWallet } from "../../lib/wallet/WalletProvider";
 import type { PairId } from "../../lib/signing";
 import { PartyAccessBanner } from "../../components/AccessGate";
@@ -165,6 +165,7 @@ export default function HomePage() {
     null,
   );
   const [custody, setCustody] = useState<"hosted" | "external" | null>(null);
+  const [tradingKey, setTradingKey] = useState<string | null>(null);
   const [pendingCommands, setPendingCommands] = useState<PendingCommandView[]>([]);
   const [signingId, setSigningId] = useState<string | null>(null);
   const {
@@ -535,6 +536,7 @@ export default function HomePage() {
       );
       setAppParty(account.appPartyId);
       setCustody(account.custody === "external" ? "external" : "hosted");
+      setTradingKey(secretOnce ?? readPartyKey());
       setAccountNotice(null);
       setMessage({
         type: "success",
@@ -730,6 +732,34 @@ export default function HomePage() {
               </button>
             </p>
           )}
+
+          {!isDemoMode() && (tradingKey || (appParty && custody !== "external")) ? (
+            <div className="field">
+              <label htmlFor="trading-key">Trading key</label>
+              {tradingKey ? (
+                <>
+                  <textarea id="trading-key" className="input-mono" readOnly rows={3} value={tradingKey} />
+                  <p className="field-hint">
+                    Copy this into ACCOUNT_A_TRADING_KEY or ACCOUNT_B_TRADING_KEY. The API key cannot sign a swap.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="field-hint">
+                    This party is still hosted. Create a trading key and enter the account password to move the balance.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => void activateAccount()}
+                    disabled={activating}
+                  >
+                    {activating ? "Creating…" : "Create trading key"}
+                  </button>
+                </>
+              )}
+            </div>
+          ) : null}
 
           {appParty && !isDemoMode() ? (
             <PartyAccessBanner partyId={appParty} roleLabel="Trading" />
