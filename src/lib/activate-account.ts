@@ -35,9 +35,7 @@ export async function activateTradingAccount(
     const message = err instanceof Error ? err.message : "Activation failed";
     if (/^Internal server error$/i.test(message)) {
       throw new Error(
-        secretOnce
-          ? "The key is saved in this browser, but the network could not finish creating the trading party. Try again."
-          : "The network could not finish creating the trading party. Try again.",
+        "The move did not finish. Your balance is still in Helvex. Try again.",
       );
     }
     if (secretOnce) {
