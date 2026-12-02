@@ -218,6 +218,8 @@ export default function AccountPage() {
         text: "Trading key created. It is saved in this browser.",
       });
     } catch (err) {
+      const saved = readPartyKey();
+      if (saved) setTradingKey(saved);
       setNotice({ type: "error", text: err instanceof Error ? err.message : "Activation failed" });
     } finally {
       setActivating(false);

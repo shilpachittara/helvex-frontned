@@ -17,15 +17,24 @@ function b64ToBytes(value: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-/** Same rule as the API: a 32-byte base64 hash is signed raw; otherwise UTF-8. */
+/**
+ * Same rule as the API. A base64 Canton hash is signed raw when it is 32
+ * bytes, or 34 bytes starting with the `1220` multihash prefix. Otherwise UTF-8.
+ */
 export function preparedHashBytes(hash: string): Uint8Array<ArrayBuffer> {
+  const text = hash.trim();
   try {
-    const decoded = b64ToBytes(hash);
-    if (decoded.length === 32) return decoded;
+    const decoded = b64ToBytes(text);
+    const recoded = bytesToB64(decoded).replace(/=+$/, "");
+    const cantonHash =
+      recoded === text.replace(/=+$/, "") &&
+      (decoded.length === 32 ||
+        (decoded.length === 34 && decoded[0] === 0x12 && decoded[1] === 0x20));
+    if (cantonHash) return decoded;
   } catch {
     /* sign the string itself */
   }
-  return new TextEncoder().encode(hash);
+  return new TextEncoder().encode(text);
 }
 
 export async function loadOrCreatePartyKey(): Promise<{

@@ -33,10 +33,15 @@ export async function activateTradingAccount(
       return { account };
     }
     const message = err instanceof Error ? err.message : "Activation failed";
-    if (secretOnce && !message.includes(secretOnce)) {
+    if (/^Internal server error$/i.test(message)) {
       throw new Error(
-        `${message} Save this trading key; it was just created and will not be shown again: ${secretOnce}`,
+        secretOnce
+          ? "The key is saved in this browser, but the network could not finish creating the trading party. Try again."
+          : "The network could not finish creating the trading party. Try again.",
       );
+    }
+    if (secretOnce) {
+      throw new Error(`${message} The key is saved in this browser.`);
     }
     throw err;
   }

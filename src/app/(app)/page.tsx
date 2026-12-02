@@ -550,6 +550,8 @@ export default function HomePage() {
             : `Trading account activated · ${account.appPartyId}`,
       });
     } catch (err) {
+      const saved = readPartyKey();
+      if (saved) setTradingKey(saved);
       setMessage({
         type: "error",
         text: err instanceof Error ? err.message : "Failed to activate account",
