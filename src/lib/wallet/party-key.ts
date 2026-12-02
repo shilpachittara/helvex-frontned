@@ -17,6 +17,23 @@ function b64ToBytes(value: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+function b64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
+  const pad = value.length % 4 === 0 ? "" : "=".repeat(4 - (value.length % 4));
+  return b64ToBytes(value.replace(/-/g, "+").replace(/_/g, "/") + pad);
+}
+
+/** SPKI of an Ed25519 private key. Exporting SPKI from the private key itself is rejected. */
+async function publicKeySpki(privateKey: CryptoKey): Promise<Uint8Array<ArrayBuffer>> {
+  const jwk = await crypto.subtle.exportKey("jwk", privateKey);
+  if (!jwk.x) throw new Error("This trading key cannot be read on this device.");
+  const raw = b64UrlToBytes(jwk.x);
+  if (raw.length !== 32) throw new Error("This trading key cannot be read on this device.");
+  const spki = new Uint8Array(12 + raw.length);
+  spki.set([0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00]);
+  spki.set(raw, 12);
+  return spki;
+}
+
 /**
  * Same rule as the API. A base64 Canton hash is signed raw when it is 32
  * bytes, or 34 bytes starting with the `1220` multihash prefix. Otherwise UTF-8.
@@ -48,7 +65,7 @@ export async function loadOrCreatePartyKey(): Promise<{
     const key = await crypto.subtle.importKey("pkcs8", b64ToBytes(existing), { name: "Ed25519" }, true, [
       "sign",
     ]);
-    const spki = new Uint8Array(await crypto.subtle.exportKey("spki", key));
+    const spki = await publicKeySpki(key);
     return { publicKeySpki: bytesToB64(spki), created: false };
   }
   const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign"]);
