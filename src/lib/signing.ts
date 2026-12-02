@@ -1,5 +1,13 @@
 import type { CanonicalIntentPayload, PairId } from "@intent-swap/domain";
 
+/**
+ * Bytes the Loop wallet signs to prove it controls `cantonPartyId`.
+ * Email is lower-cased so the browser and the API hash the same string.
+ */
+export function loopLinkChallenge(email: string, cantonPartyId: string): string {
+  return ["helvex:link-loop:v1", email.trim().toLowerCase(), cantonPartyId.trim()].join("\n");
+}
+
 /** Browser-safe canonical JSON (matches @intent-swap/domain intent-signing). */
 export function canonicalizeIntentPayload(payload: CanonicalIntentPayload): string {
   const ordered: CanonicalIntentPayload = {

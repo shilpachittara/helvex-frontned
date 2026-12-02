@@ -11,7 +11,6 @@ import {
   type ReactNode,
 } from "react";
 import type { CanonicalIntentPayload } from "@intent-swap/domain";
-import { loopLinkChallenge } from "@intent-swap/domain";
 import { linkLoopWallet, fetchWalletProfile } from "../api";
 import {
   autoConnectLoopWallet,
@@ -26,7 +25,7 @@ import {
 import { parseLoopHoldings } from "../loop-holdings";
 import { isDemoMode } from "../demo-mode";
 import { isLoopWalletEnabled, loopNetworkFromEnv, usesSessionIntentSignature } from "./config";
-import { canonicalizeIntentPayload } from "../signing";
+import { canonicalizeIntentPayload, loopLinkChallenge } from "../signing";
 import { signIntentPayload } from "./sign-intent";
 
 function findLedgerIds(value: unknown): { updateId?: string; contractId?: string } {

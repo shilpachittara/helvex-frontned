@@ -2,7 +2,6 @@
 
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { canonicalizeIntentPayload } from "@intent-swap/domain";
 import {
   api,
   cancelIntent,
@@ -22,7 +21,7 @@ import { activateTradingAccount } from "../../lib/activate-account";
 import { commandLabel, signOneCommand } from "../../lib/sign-pending";
 import { readPartyKey, signUtf8 } from "../../lib/wallet/party-key";
 import { useWallet } from "../../lib/wallet/WalletProvider";
-import type { PairId } from "../../lib/signing";
+import { canonicalizeIntentPayload, type PairId } from "../../lib/signing";
 import { PartyAccessBanner } from "../../components/AccessGate";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DeadlineLabel } from "../../components/ClientTime";
