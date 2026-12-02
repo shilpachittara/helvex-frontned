@@ -2598,3 +2598,121 @@ input::placeholder {
 .fund-ops-meta .copy-btn {
   margin-left: 0.35rem;
 }
+
+.trading-key-card,
+.trading-key-setup,
+.trading-key-missing {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.trading-key-lead,
+.trading-key-foot,
+.trading-key-missing p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.trading-key-well {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.trading-key-mask {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  letter-spacing: 0.14em;
+  color: var(--text);
+  padding-top: 0.4rem;
+}
+
+.trading-key-secret {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  max-height: 6.5rem;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  word-break: break-all;
+  color: var(--text);
+  background: transparent;
+}
+
+.trading-key-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.trading-key-action {
+  width: auto;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.8rem;
+}
+
+.trading-key-actions .btn-ghost {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.trading-key-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  align-self: flex-start;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--success);
+  background: var(--success-muted);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  white-space: nowrap;
+}
+
+.trading-key-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.trading-key-pill-warn {
+  color: var(--warning);
+  background: var(--warning-muted);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+.trading-key-setup label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-subtle);
+}
+
+@media (max-width: 640px) {
+  .trading-key-well {
+    flex-direction: column;
+  }
+
+  .trading-key-actions {
+    width: 100%;
+  }
+
+  .trading-key-action {
+    flex: 1;
+  }
+}

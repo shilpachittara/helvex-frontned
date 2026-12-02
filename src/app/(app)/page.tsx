@@ -23,6 +23,7 @@ import { readPartyKey, signUtf8 } from "../../lib/wallet/party-key";
 import { useWallet } from "../../lib/wallet/WalletProvider";
 import { canonicalizeIntentPayload, type PairId } from "../../lib/signing";
 import { PartyAccessBanner } from "../../components/AccessGate";
+import { TradingKeyBody } from "../../components/TradingKeyCard";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DeadlineLabel } from "../../components/ClientTime";
 import { FundingSourcePicker, useFundingSource } from "../../components/FundingSource";
@@ -165,6 +166,7 @@ export default function HomePage() {
   );
   const [custody, setCustody] = useState<"hosted" | "external" | null>(null);
   const [tradingKey, setTradingKey] = useState<string | null>(null);
+  const [keyPassword, setKeyPassword] = useState("");
   const [pendingCommands, setPendingCommands] = useState<PendingCommandView[]>([]);
   const [signingId, setSigningId] = useState<string | null>(null);
   const {
@@ -532,15 +534,17 @@ export default function HomePage() {
       const { account, secretOnce } = await activateTradingAccount(
         email,
         profile?.loopPartyId ?? profile?.cantonPartyId ?? undefined,
+        keyPassword,
       );
       setAppParty(account.appPartyId);
       setCustody(account.custody === "external" ? "external" : "hosted");
       setTradingKey(secretOnce ?? readPartyKey());
+      setKeyPassword("");
       setAccountNotice(null);
       setMessage({
         type: "success",
         text: secretOnce
-          ? `Trading account activated. Save this key once — it is the only copy that can spend: ${secretOnce}`
+          ? "Trading key created. It is saved in this browser."
           : isDemoMode()
             ? "Trading account activated"
             : `Trading account activated · ${account.appPartyId}`,
@@ -553,7 +557,7 @@ export default function HomePage() {
     } finally {
       setActivating(false);
     }
-  }, [session?.user.email, activating]);
+  }, [session?.user.email, activating, keyPassword]);
 
   const OPEN_STATUSES = ["SUBMITTED", "LOCK_PENDING", "LOCKED", "MATCHED", "SETTLING"];
   const RESERVE_STATUSES = ["LOCK_PENDING", "LOCKED", "MATCHED", "SETTLING"];
@@ -733,31 +737,16 @@ export default function HomePage() {
           )}
 
           {!isDemoMode() && (tradingKey || (appParty && custody !== "external")) ? (
-            <div className="field">
-              <label htmlFor="trading-key">Trading key</label>
-              {tradingKey ? (
-                <>
-                  <textarea id="trading-key" className="input-mono" readOnly rows={3} value={tradingKey} />
-                  <p className="field-hint">
-                    Copy this into ACCOUNT_A_TRADING_KEY or ACCOUNT_B_TRADING_KEY. The API key cannot sign a swap.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="field-hint">
-                    This party is still hosted. Create a trading key and enter the account password to move the balance.
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => void activateAccount()}
-                    disabled={activating}
-                  >
-                    {activating ? "Creating…" : "Create trading key"}
-                  </button>
-                </>
-              )}
-            </div>
+            <TradingKeyBody
+              tradingKey={tradingKey}
+              passwordId="swap-trading-key-password"
+              password={keyPassword}
+              onPasswordChange={setKeyPassword}
+              onCreate={() => void activateAccount()}
+              creating={activating}
+              showSetup
+              missing={false}
+            />
           ) : null}
 
           {appParty && !isDemoMode() ? (

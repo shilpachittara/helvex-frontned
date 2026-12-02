@@ -40,6 +40,7 @@ import { formatUtcDate, formatUtcDateTime } from "../../../lib/format-time";
 import { signOneCommand } from "../../../lib/sign-pending";
 import { readPartyKey } from "../../../lib/wallet/party-key";
 import { useWallet } from "../../../lib/wallet/WalletProvider";
+import { TradingKeyBody } from "../../../components/TradingKeyCard";
 
 const INSTRUMENTS: Instrument[] = ["CC", "CBTC", "USDCX"];
 const CURRENCIES: { id: Instrument; label: string }[] = [
@@ -112,6 +113,7 @@ export default function AccountPage() {
   const [loading, setLoading] = useState(true);
   const [activating, setActivating] = useState(false);
   const [tradingKey, setTradingKey] = useState<string | null>(null);
+  const [keyPassword, setKeyPassword] = useState("");
   const [notice, setNotice] = useState<Notice>(null);
 
   useEffect(() => {
@@ -204,16 +206,16 @@ export default function AccountPage() {
       const { account, secretOnce } = await activateTradingAccount(
         email,
         profile?.loopPartyId ?? undefined,
+        keyPassword,
       );
       setAppParty(account.appPartyId);
       setTradingKey(secretOnce ?? readPartyKey());
+      setKeyPassword("");
       await loadProfile();
       await loadAccountData(account.appPartyId);
       setNotice({
         type: "success",
-        text: secretOnce
-          ? `Trading account activated. Save this key once — it is the only copy that can spend: ${secretOnce}`
-          : "Trading account activated.",
+        text: "Trading key created. It is saved in this browser.",
       });
     } catch (err) {
       setNotice({ type: "error", text: err instanceof Error ? err.message : "Activation failed" });
@@ -324,35 +326,21 @@ export default function AccountPage() {
               <div>
                 <h2 className="panel-title">Trading key</h2>
                 <p className="panel-subtitle">
-                  Paste this into ACCOUNT_A_TRADING_KEY or ACCOUNT_B_TRADING_KEY. The API key cannot sign a swap.
+                  {tradingKey ? "Ready on this device" : "Required before this balance can trade"}
                 </p>
               </div>
+              {tradingKey ? <span className="trading-key-pill">On this device</span> : null}
             </div>
-            {tradingKey ? (
-              <div className="field">
-                <label htmlFor="trading-key">Trading key</label>
-                <textarea id="trading-key" className="input-mono" readOnly rows={4} value={tradingKey} />
-                <CopyButton value={tradingKey} label="Copy trading key" />
-              </div>
-            ) : profile?.custody === "external" ? (
-              <p className="field-hint">
-                This account already has a trading key. It is stored in the browser that created it, and this browser does not have a copy.
-              </p>
-            ) : (
-              <>
-                <p className="field-hint">
-                  This balance is still hosted on the validator. Create a trading key and enter the account password to move it.
-                </p>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-glow"
-                  onClick={activate}
-                  disabled={activating}
-                >
-                  {activating ? "Creating…" : "Create trading key"}
-                </button>
-              </>
-            )}
+            <TradingKeyBody
+              tradingKey={tradingKey}
+              passwordId="trading-key-password"
+              password={keyPassword}
+              onPasswordChange={setKeyPassword}
+              onCreate={activate}
+              creating={activating}
+              showSetup={profile?.custody !== "external"}
+              missing={!tradingKey && profile?.custody === "external"}
+            />
           </section>
 
           <BalancesPanel balances={balances} />

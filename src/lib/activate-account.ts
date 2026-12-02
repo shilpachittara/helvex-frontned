@@ -4,6 +4,7 @@ import { loadOrCreatePartyKey, signPreparedHash } from "./wallet/party-key";
 export async function activateTradingAccount(
   email: string,
   loopPartyId?: string,
+  password?: string,
 ): Promise<{ account: TradingAccountView; secretOnce?: string }> {
   let secretOnce: string | undefined;
   try {
@@ -11,22 +12,20 @@ export async function activateTradingAccount(
     secretOnce = key.secretPkcs8;
     const started = await startExternalAccount(email, key.publicKeySpki);
     const signature = await signPreparedHash(started.multiHash);
+    const provided = password?.trim();
     try {
       const { account } = await completeExternalAccount(email, {
         onboardingId: started.onboardingId,
         signature,
+        ...(provided ? { password: provided } : {}),
       });
       return { account, secretOnce };
     } catch (err) {
       if (!(err instanceof Error) || !/password/i.test(err.message)) throw err;
-      const password =
-        window.prompt("Enter your password to move the existing balance to your trading key.") ?? "";
-      const { account } = await completeExternalAccount(email, {
-        onboardingId: started.onboardingId,
-        signature,
-        password,
-      });
-      return { account, secretOnce };
+      if (!provided) {
+        throw new Error("Enter your account password to move the existing balance.");
+      }
+      throw err;
     }
   } catch (err) {
     if (err instanceof Error && /cannot host a user-signed|JSON API/i.test(err.message)) {
