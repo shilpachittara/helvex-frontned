@@ -40,6 +40,25 @@ function adminAllowlist(): Set<string> {
 }
 
 /** Reject path traversal so a crafted segment cannot escape the /v1/admin prefix. */
+function isForbiddenCrossSite(request: NextRequest): boolean {
+  const method = request.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return false;
+  const secFetchSite = request.headers.get("sec-fetch-site");
+  if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "same-site") {
+    return true;
+  }
+  const origin = request.headers.get("origin");
+  if (origin) {
+    const host = request.headers.get("host");
+    try {
+      if (!host || new URL(origin).host !== host) return true;
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isSafeSegments(segments: string[]): boolean {
   return segments.every(
     (s) => s !== ".." && s !== "." && !s.includes("/") && !s.includes("\\"),
@@ -84,6 +103,10 @@ async function proxyAdmin(request: NextRequest, segments: string[]): Promise<Nex
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  if (isForbiddenCrossSite(request)) {
+    return NextResponse.json({ error: "Cross-site request blocked" }, { status: 403 });
+  }
+
   const path = `/v1/admin/${segments.join("/")}`;
   const search = request.nextUrl.search;
   const target = `${apiOrigin()}${path}${search}`;
@@ -92,6 +115,7 @@ async function proxyAdmin(request: NextRequest, segments: string[]): Promise<Nex
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
   headers.set("x-admin-key", adminKey);
+  headers.set("x-admin-actor", email);
 
   const init: RequestInit = {
     method: request.method,

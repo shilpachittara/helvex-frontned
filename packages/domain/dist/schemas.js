@@ -65,11 +65,18 @@ export const requestWithdrawalSchema = z.object({
     amount: positiveAmountString,
     idempotencyKey: z.string().min(8).max(128),
 });
-export const requestTransferSchema = z.object({
+export const requestTransferSchema = z
+    .object({
     recipientEmail: z.string().email(),
     instrument: instrumentKey,
     amount: positiveAmountString,
     idempotencyKey: z.string().min(8).max(128),
+    confirmPassword: z.string().min(1).max(128).optional(),
+})
+    .strict();
+export const changePasswordSchema = z.object({
+    currentPassword: z.string().min(1).max(128),
+    newPassword: z.string().min(8).max(128),
 });
 export const createApiKeySchema = z.object({
     label: z.string().min(1).max(128).optional(),

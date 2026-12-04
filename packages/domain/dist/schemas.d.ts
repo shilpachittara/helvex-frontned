@@ -222,18 +222,32 @@ export declare const requestTransferSchema: z.ZodObject<{
     instrument: z.ZodEnum<["CC", "CBTC", "USDCX"]>;
     amount: z.ZodEffects<z.ZodString, string, string>;
     idempotencyKey: z.ZodString;
-}, "strip", z.ZodTypeAny, {
+    confirmPassword: z.ZodOptional<z.ZodString>;
+}, "strict", z.ZodTypeAny, {
     instrument: "CC" | "CBTC" | "USDCX";
     amount: string;
     idempotencyKey: string;
     recipientEmail: string;
+    confirmPassword?: string | undefined;
 }, {
     instrument: "CC" | "CBTC" | "USDCX";
     amount: string;
     idempotencyKey: string;
     recipientEmail: string;
+    confirmPassword?: string | undefined;
 }>;
 export type RequestTransferDto = z.infer<typeof requestTransferSchema>;
+export declare const changePasswordSchema: z.ZodObject<{
+    currentPassword: z.ZodString;
+    newPassword: z.ZodString;
+}, "strip", z.ZodTypeAny, {
+    currentPassword: string;
+    newPassword: string;
+}, {
+    currentPassword: string;
+    newPassword: string;
+}>;
+export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;
 export declare const createApiKeySchema: z.ZodObject<{
     label: z.ZodOptional<z.ZodString>;
     scopes: z.ZodArray<z.ZodEnum<["read", "maker", "solver", "withdraw", "transfer"]>, "many">;

@@ -25,6 +25,12 @@ export function commandLabel(kind: string): string {
       return "Submit the buy in Loop";
     case "loop-refund":
       return "Cancel this order in Loop";
+    case "settle":
+      return "Sign the exchange";
+    case "release":
+      return "Sign to return the locked coins";
+    case "fill-authorization":
+      return "Sign to authorize this fill";
     default:
       return "Sign this step";
   }
